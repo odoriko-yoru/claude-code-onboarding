@@ -75,6 +75,23 @@ describe("POST /upload", () => {
     expect(res.body.error).toBe("Internal server error");
   });
 
+  it.each([
+    ["without a boundary", "multipart/form-data", "x"],
+    [
+      "cut off mid-part",
+      "multipart/form-data; boundary=XX",
+      '--XX\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\n\r\nabc',
+    ],
+  ])("returns 400 (not 500) for a malformed multipart body %s", async (_label, contentType, body) => {
+    const res = await request(createApp({ uploadDir: dir }))
+      .post("/upload")
+      .set("Content-Type", contentType)
+      .send(body);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("Malformed multipart request");
+    expect(await readdir(dir)).toEqual([]);
+  });
+
   it("returns 400 when no file is sent", async () => {
     const res = await request(createApp({ uploadDir: dir })).post("/upload").field("x", "y");
     expect(res.status).toBe(400);
